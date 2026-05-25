@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Genuin — Implementation Playbook Generator</title>
+  <?!= include('Stylesheet'); ?>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- ── App Header ─────────────────────────────────────────── -->
+  <header class="app-header">
+    <div class="logo">Genuin Internal Tools</div>
+    <h1>🚀 Implementation Playbook Generator</h1>
+    <p>Select strategies for each pillar and generate a customer-ready doc + project tracker in seconds.</p>
+  </header>
+
+  <form id="playbookForm" onsubmit="return false;">
+
+    <!-- ── Customer Details ───────────────────────────────────── -->
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">👤</span>
+        <span>Customer Details</span>
+      </div>
+      <div class="card-body">
+        <div class="form-grid">
+
+          <div class="field">
+            <label for="customerName">Customer Name <span class="req">*</span></label>
+            <input type="text" id="customerName" placeholder="e.g. Acme Corp" autocomplete="off">
+          </div>
+
+          <div class="field">
+            <label for="companyName">Company / Brand Name</label>
+            <input type="text" id="companyName" placeholder="e.g. Acme Corp (if different)">
+          </div>
+
+          <div class="field">
+            <label for="customerEmail">Customer Contact Email</label>
+            <input type="email" id="customerEmail" placeholder="e.g. john@acme.com">
+          </div>
+
+          <div class="field">
+            <label for="pm">Customer Owner / PM</label>
+            <input type="text" id="pm" placeholder="e.g. Sarah Johnson">
+          </div>
+
+          <div class="field">
+            <label for="startDate">Project Start Date</label>
+            <input type="date" id="startDate">
+          </div>
+
+          <div class="field">
+            <label for="timeline">Estimated Timeline</label>
+            <input type="text" id="timeline" placeholder="e.g. 8 weeks, Q3 2026">
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Strategy Selection ─────────────────────────────────── -->
+    <div class="card">
+      <div class="card-header">
+        <span class="icon">🎯</span>
+        <span>Select Implementation Strategies</span>
+      </div>
+      <div class="card-body">
+        <p class="section-desc">
+          Choose one strategy from each implementation pillar. Strategies are loaded live
+          from the master document — edit the doc and click <em>Refresh</em> to see changes.
+        </p>
+
+        <div class="refresh-row">
+          <button type="button" class="btn-text" id="refreshBtn">
+            🔄 Refresh from master doc
+          </button>
+        </div>
+
+        <!-- Loading state -->
+        <div id="pillarsLoading" class="pillars-loading">
+          <div class="spinner"></div>
+          <div>Loading strategies from master document…</div>
+        </div>
+
+        <!-- Dynamic pillar cards injected by JavaScript.html -->
+        <div id="pillarsContainer" class="pillars-grid" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- ── Alerts ─────────────────────────────────────────────── -->
+    <div id="errorAlert"   class="alert alert-error"></div>
+    <div id="successAlert" class="alert alert-success"></div>
+
+    <!-- ── Action Buttons ────────────────────────────────────── -->
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" id="resetBtn">
+        ↺ Reset
+      </button>
+      <button type="button" class="btn btn-primary" id="submitBtn">
+        🚀 Generate Playbook
+      </button>
+    </div>
+
+  </form>
+
+</div>
+
+<?!= include('JavaScript'); ?>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<script>
+// ── State ─────────────────────────────────────────────────────
+var docStructure = null;
+var isSubmitting = false;
+
+// ── Init ──────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function() {
+  loadDocStructure(false);
+  document.getElementById('refreshBtn').addEventListener('click', function() {
+    loadDocStructure(true);
+  });
+  document.getElementById('resetBtn').addEventListener('click', resetForm);
+  document.getElementById('submitBtn').addEventListener('click', handleSubmit);
+});
+
+// ── Load Doc Structure ────────────────────────────────────────
+function loadDocStructure(forceRefresh) {
+  showPillarsLoading(true);
+  hideAlerts();
+
+  var fn = forceRefresh ? google.script.run.refreshDocStructure
+                        : google.script.run.getDocStructureForUI;
+
+  fn.withSuccessHandler(function(result) {
+    if (!result.success) {
+      showError('Could not load strategy options: ' + result.error);
+      showPillarsLoading(false);
+      return;
+    }
+    docStructure = result.data;
+    renderPillarCards(docStructure.pillars);
+    showPillarsLoading(false);
+  }).withFailureHandler(function(err) {
+    showError('Server error loading strategies. Please refresh the page.\n' + err.message);
+    showPillarsLoading(false);
+  })();
+}
+
+// ── Render Pillar Cards ───────────────────────────────────────
+function renderPillarCards(pillars) {
+  var container = document.getElementById('pillarsContainer');
+  container.innerHTML = '';
+
+  var pillarEmojis = ['🏗️', '🎯', '📊', '🚀'];
+
+  pillars.forEach(function(pillar, i) {
+    var card = document.createElement('div');
+    card.className = 'pillar-card';
+    card.setAttribute('data-pillar', i + 1);
+
+    var header = document.createElement('div');
+    header.className = 'pillar-card-header';
+    header.innerHTML =
+      '<span>' + (pillarEmojis[i] || '●') + '</span>' +
+      '<span>Pillar ' + pillar.index + ': ' + escHtml(pillar.name) + '</span>';
+
+    var body = document.createElement('div');
+    body.className = 'pillar-card-body';
+
+    var label = document.createElement('label');
+    label.setAttribute('for', 'strategy_' + pillar.id);
+    label.textContent = 'Select Strategy';
+
+    var select = document.createElement('select');
+    select.id   = 'strategy_' + pillar.id;
+    select.name = 'strategy_' + pillar.id;
+    select.setAttribute('data-pillar-id', pillar.id);
+    select.setAttribute('data-pillar-name', pillar.name);
+    select.setAttribute('data-pillar-index', pillar.index);
+
+    // Default option
+    var defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = '— Choose a strategy —';
+    select.appendChild(defaultOpt);
+
+    pillar.strategies.forEach(function(strategy) {
+      var opt = document.createElement('option');
+      opt.value = strategy.id;
+      opt.textContent = strategy.name;
+      opt.setAttribute('data-strategy-name', strategy.name);
+      select.appendChild(opt);
+    });
+
+    body.appendChild(label);
+    body.appendChild(select);
+    card.appendChild(header);
+    card.appendChild(body);
+    container.appendChild(card);
+  });
+}
+
+// ── Form Submission ───────────────────────────────────────────
+function handleSubmit() {
+  if (isSubmitting) return;
+  hideAlerts();
+
+  // ── Collect form data ──
+  var customerName  = document.getElementById('customerName').value.trim();
+  var companyName   = document.getElementById('companyName').value.trim();
+  var customerEmail = document.getElementById('customerEmail').value.trim();
+  var pm            = document.getElementById('pm').value.trim();
+  var startDate     = document.getElementById('startDate').value;
+  var timeline      = document.getElementById('timeline').value.trim();
+
+  // ── Validate required fields ──
+  if (!customerName) {
+    showError('Customer name is required.');
+    document.getElementById('customerName').focus();
+    return;
+  }
+
+  // ── Collect strategy selections ──
+  var selects = document.querySelectorAll('[data-pillar-id]');
+  var selectedStrategies = [];
+  var missingPillars = [];
+
+  selects.forEach(function(select) {
+    var pillarId    = select.getAttribute('data-pillar-id');
+    var pillarName  = select.getAttribute('data-pillar-name');
+    var pillarIndex = select.getAttribute('data-pillar-index');
+    var strategyId  = select.value;
+
+    if (!strategyId) {
+      missingPillars.push('Pillar ' + pillarIndex + ': ' + pillarName);
+      return;
+    }
+
+    var selectedOption = select.options[select.selectedIndex];
+    selectedStrategies.push({
+      pillarId:     pillarId,
+      pillarName:   pillarName,
+      strategyId:   strategyId,
+      strategyName: selectedOption.getAttribute('data-strategy-name'),
+    });
+  });
+
+  if (selectedStrategies.length === 0) {
+    showError('Please select at least one strategy from the pillars below.');
+    return;
+  }
+
+  // Warn but don't block if some pillars are unselected
+  // (valid use-case: customer may not need all pillars)
+
+  var formData = {
+    customerName:       customerName,
+    companyName:        companyName,
+    customerEmail:      customerEmail,
+    pm:                 pm,
+    startDate:          startDate,
+    timeline:           timeline,
+    selectedStrategies: selectedStrategies,
+  };
+
+  // ── Submit ──
+  isSubmitting = true;
+  setSubmitState(true);
+
+  google.script.run
+    .withSuccessHandler(handleSuccess)
+    .withFailureHandler(handleError)
+    .createCustomerPlaybook(formData);
+}
+
+function handleSuccess(result) {
+  isSubmitting = false;
+  setSubmitState(false);
+
+  if (!result.success) {
+    showError(result.error || 'An unexpected error occurred.');
+    return;
+  }
+
+  // Build success message
+  var html =
+    '<strong>🎉 Playbook created for ' + escHtml(result.customerName) + '!</strong>' +
+    '<div class="result-links">' +
+    '<a class="result-link doc"    href="' + result.docUrl    + '" target="_blank">📄 Implementation Playbook</a>' +
+    '<a class="result-link sheet"  href="' + result.sheetUrl  + '" target="_blank">📊 Project Tracker</a>' +
+    '<a class="result-link folder" href="' + result.folderUrl + '" target="_blank">📁 Customer Folder</a>' +
+    '</div>';
+
+  var successEl = document.getElementById('successAlert');
+  successEl.innerHTML = html;
+  successEl.classList.add('show');
+  successEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  // Reset form for next customer
+  setTimeout(function() { resetForm(); }, 200);
+}
+
+function handleError(err) {
+  isSubmitting = false;
+  setSubmitState(false);
+  showError('Server error: ' + (err.message || String(err)));
+}
+
+// ── Helpers ───────────────────────────────────────────────────
+function resetForm() {
+  document.getElementById('playbookForm').reset();
+  // Also reset dynamic selects
+  document.querySelectorAll('[data-pillar-id]').forEach(function(s) { s.value = ''; });
+}
+
+function setSubmitState(loading) {
+  var btn  = document.getElementById('submitBtn');
+  btn.disabled = loading;
+  btn.innerHTML = loading
+    ? '<span class="spinner" style="width:16px;height:16px;border-width:2px;margin:0"></span> Generating…'
+    : '🚀 Generate Playbook';
+}
+
+function showError(msg) {
+  var el = document.getElementById('errorAlert');
+  el.innerHTML = '<strong>⚠️ Error</strong>' + escHtml(msg).replace(/\n/g, '<br>');
+  el.classList.add('show');
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideAlerts() {
+  document.getElementById('errorAlert').classList.remove('show');
+  document.getElementById('successAlert').classList.remove('show');
+}
+
+function showPillarsLoading(show) {
+  document.getElementById('pillarsLoading').style.display  = show ? 'block' : 'none';
+  document.getElementById('pillarsContainer').style.display = show ? 'none'  : 'grid';
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+</script>
